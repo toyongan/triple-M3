@@ -25,6 +25,49 @@ class TechnicianAssignmentTest extends TestCase
         $this->assertDatabaseCount('service_jobs', 1);
     }
 
+    public function test_an_unavailable_technician_cannot_be_assigned_to_a_new_job(): void
+    {
+        [$admin, $customer, $technician] = $this->createAssignmentFixtures();
+        $technician->update(['availability_status' => 'unavailable']);
+
+        $this->actingAs($admin)
+            ->post('/admin/jobs', $this->jobDetails($customer, $technician))
+            ->assertSessionHasErrors([
+                'technician_id' => 'This technician is unavailable for new assignments.',
+            ]);
+
+        $this->assertDatabaseCount('service_jobs', 0);
+    }
+
+    public function test_an_unavailable_technician_can_remain_assigned_to_their_existing_job(): void
+    {
+        [$admin, $customer, $technician] = $this->createAssignmentFixtures();
+        $job = $this->createJob($customer, $technician);
+        $technician->update(['availability_status' => 'unavailable']);
+        $details = $this->jobDetails($customer, $technician);
+
+        $this->actingAs($admin)
+            ->patch('/admin/jobs/'.$job->id, $details)
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('service_jobs', [
+            'id' => $job->id,
+            'technician_id' => $technician->id,
+        ]);
+    }
+
+    public function test_unavailable_technicians_are_shown_and_disabled_in_the_assignment_form(): void
+    {
+        [$admin, , $technician] = $this->createAssignmentFixtures();
+        $technician->update(['availability_status' => 'unavailable']);
+
+        $this->actingAs($admin)
+            ->get('/admin/jobs')
+            ->assertOk()
+            ->assertSee('Unavailable')
+            ->assertSee('data-unavailable="true"', false);
+    }
+
     public function test_a_technician_can_be_assigned_after_the_previous_job_is_completed(): void
     {
         [$admin, $customer, $technician] = $this->createAssignmentFixtures();
@@ -128,6 +171,8 @@ class TechnicianAssignmentTest extends TestCase
             ->assertOk()
             ->assertSee('id="jobCustomerPicker"', false)
             ->assertSee($customer->name)
+            ->assertDontSee('Add technician')
+            ->assertDontSee('Change status for')
             ->assertDontSee('Search customer');
     }
 

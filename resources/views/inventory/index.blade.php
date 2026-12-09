@@ -178,8 +178,9 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label for="inventoryEditorStock" class="label">Stock on hand</label>
+                        <label id="inventoryEditorStockLabel" for="inventoryEditorStock" class="label">Initial stock</label>
                         <input id="inventoryEditorStock" class="field mt-1" name="stock" type="number" min="0" value="{{ old('stock', 0) }}" required>
+                        <p id="inventoryEditorStockHint" class="mt-1 text-xs text-slate-500"></p>
                         @error('stock')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
                     </div>
                     <div>
@@ -228,6 +229,8 @@
             const editorName = document.getElementById('inventoryEditorName');
             const editorCategory = document.getElementById('inventoryEditorCategory');
             const editorStock = document.getElementById('inventoryEditorStock');
+            const editorStockLabel = document.getElementById('inventoryEditorStockLabel');
+            const editorStockHint = document.getElementById('inventoryEditorStockHint');
             const editorReorder = document.getElementById('inventoryEditorReorder');
             const editorPrice = document.getElementById('inventoryEditorPrice');
             const deleteButton = document.getElementById('deleteInventoryButton');
@@ -267,12 +270,14 @@
                 editorMethod.value = row ? 'PATCH' : 'POST';
                 editorId.value = row ? row.dataset.itemId : '';
                 editorTitle.textContent = row ? 'Edit item' : 'Add item';
-                editorDescription.textContent = row ? 'Update inventory details and stock levels.' : 'Add a replacement part or accessory.';
+                editorDescription.textContent = row ? 'Update item details and add new stock. Used stock is deducted when recorded parts are consumed.' : 'Add a replacement part or accessory.';
                 editorSubmit.textContent = row ? 'Save changes' : 'Add item';
                 editorSku.value = row ? row.dataset.itemSku : '';
                 editorName.value = row ? row.dataset.itemName : '';
                 editorCategory.value = row ? row.dataset.itemCategory : '';
-                editorStock.value = row ? row.dataset.itemStock : '0';
+                editorStock.value = '0';
+                editorStockLabel.textContent = row ? 'Quantity to add' : 'Initial stock';
+                editorStockHint.textContent = row ? 'Current stock: ' + row.dataset.itemStock + '. Enter only additional stock; this cannot reduce the quantity.' : 'Enter the starting quantity for this item.';
                 editorReorder.value = row ? row.dataset.itemReorder : '5';
                 editorPrice.value = row ? row.dataset.itemPrice : '0';
                 deleteButton.classList.toggle('hidden', !row);

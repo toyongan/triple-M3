@@ -15,9 +15,14 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
-    public function adminLogin(): View
+    public function adminLogin(): RedirectResponse
     {
-        return view('auth.login', ['adminLogin' => true]);
+        return redirect()->route('login');
+    }
+
+    public function technicianLogin(): RedirectResponse
+    {
+        return redirect()->route('login');
     }
 
     public function store(Request $request): RedirectResponse
@@ -35,9 +40,12 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(
-            Auth::user()->isManagement() ? route('dashboard') : route('home')
-        );
+        $user = Auth::user();
+        $destination = $user->isManagement()
+            ? route('dashboard')
+            : ($user->isTechnician() ? route('technician.jobs') : route('customer.dashboard'));
+
+        return redirect()->to($destination);
     }
 
     public function registerForm(): View

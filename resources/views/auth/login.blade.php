@@ -4,7 +4,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>{{ !empty($adminLogin) ? 'Admin login' : 'Customer sign in' }} · Triple-M3</title>
+    <title>Sign in · Triple-M3</title>
+    <script src="{{ asset('js/password-toggle.js') }}" defer></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link href="{{ asset('css/triple-m3.css') }}" rel="stylesheet">
     <link href="{{ asset('css/triple-m3-theme.css') }}" rel="stylesheet">
@@ -23,8 +24,8 @@
         .error { margin-bottom: 18px; padding: 10px 12px; border-radius: 8px; background: #fdeeee; color: #a12a2a; font-size: 13px; }
 
         label { display: block; font-size: 13px; font-weight: 700; }
-        input[type=email], input[type=password] { width: 100%; margin: 6px 0 16px; padding: 12px; border: 1px solid #d5dddc; border-radius: 8px; font: inherit; font-size: 14px; outline: none; }
-        input[type=email]:focus, input[type=password]:focus { border-color: var(--accent); }
+        input[type=email], input.password-toggle-input { width: 100%; margin: 6px 0 16px; padding: 12px; border: 1px solid #d5dddc; border-radius: 8px; font: inherit; font-size: 14px; outline: none; }
+        input[type=email]:focus, input.password-toggle-input:focus { border-color: var(--accent); }
 
         .remember { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; font-weight: 500; color: #6b7877; }
 
@@ -41,8 +42,10 @@
         <a class="back" href="{{ url()->previous() !== url()->current() ? url()->previous() : url('/') }}">← Back</a>
 
         <img src="{{ asset('images/triplem3.jpg') }}" alt="Triple-M3 logo" style="display:block;width:76px;height:76px;object-fit:contain;border-radius:50%;margin-bottom:20px">
-        <h1>{{ !empty($adminLogin) ? 'Admin login' : 'Customer sign in' }}</h1>
-        <p class="sub">{{ !empty($adminLogin) ? 'Access the service operations workspace.' : 'Sign in to manage your appointment request.' }}</p>
+        <h1>Sign in</h1>
+        <p class="sub">
+            Enter your email and password to continue to your account.
+        </p>
 
         @if($errors->any())
             <div class="error">{{ $errors->first() }}</div>
@@ -63,13 +66,7 @@
             <button type="submit">Sign in</button>
         </form>
 
-        <p class="alt">
-            @if(empty($adminLogin))
-                New customer? <a href="{{ route('register') }}">Create an account to book</a>
-            @else
-                Need to book service? <a href="{{ route('register') }}">Create a customer account</a>
-            @endif
-        </p>
+        <p class="alt">New customer? <a href="{{ route('register') }}">Create an account to book</a></p>
     </main>
 </body>
 

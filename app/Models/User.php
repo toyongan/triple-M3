@@ -25,6 +25,7 @@ class User extends Authenticatable
         'role',
         'phone',
         'service_types',
+        'availability_status',
     ];
 
     /**
@@ -54,6 +55,11 @@ class User extends Authenticatable
     public function isManagement(): bool
     {
         return in_array($this->role, ['admin', 'coordinator'], true);
+    }
+
+    public function isTechnician(): bool
+    {
+        return $this->role === 'technician';
     }
 
     public function hasServiceType(string $serviceType): bool

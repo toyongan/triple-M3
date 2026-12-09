@@ -125,7 +125,7 @@
             </div>
         </div>
 
-        <div class="card p-6">
+        <div id="technician-management" class="card p-6">
             <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                 <div>
                     <h2 class="brand">Technician roster</h2>
@@ -155,6 +155,8 @@
                                         <p class="mt-1 text-xs font-semibold text-amber-700">
                                             Busy — doing another job ({{ $busyJob->job_number }} · {{ $busyJob->status }})
                                         </p>
+                                    @elseif(($tech->availability_status ?? 'available') === 'unavailable')
+                                        <p class="mt-1 text-xs font-semibold text-rose-700">Unavailable</p>
                                     @else
                                         <p class="mt-1 text-xs font-semibold text-emerald-700">Available</p>
                                     @endif
@@ -174,41 +176,6 @@
                 @endforeach
             </div>
 
-            <form action="{{ route('technicians.store') }}" method="POST" class="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                @csrf
-                <h3 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-700">Add technician</h3>
-
-                <div class="grid gap-3 md:grid-cols-2">
-                    <div>
-                        <label class="label">Name</label>
-                        <input name="name" class="field mt-1" value="{{ old('name') }}" placeholder="e.g. Miguel Santos" required>
-                    </div>
-                    <div>
-                        <label class="label">Phone</label>
-                        <input name="phone" class="field mt-1" value="{{ old('phone') }}" placeholder="e.g. 09123456789">
-                    </div>
-                    <div class="md:col-span-2">
-                        <label class="label">Email</label>
-                        <input type="email" name="email" class="field mt-1" value="{{ old('email') }}" placeholder="tech@example.com" required>
-                    </div>
-                </div>
-
-                <div class="mt-4">
-                    <label class="label">Service types</label>
-                    <div class="mt-2 grid gap-2 md:grid-cols-2">
-                        @foreach($serviceTypes as $serviceType)
-                            <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
-                                <input type="checkbox" name="service_types[]" value="{{ $serviceType }}" {{ in_array($serviceType, old('service_types', []), true) ? 'checked' : '' }}>
-                                <span>{{ $serviceType }}</span>
-                            </label>
-                        @endforeach
-                    </div>
-                </div>
-
-                <button type="submit" class="mt-4 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">
-                    Add technician
-                </button>
-            </form>
         </div>
 
         <div class="card p-6">
@@ -256,19 +223,6 @@
 
                             <div class="flex items-center gap-3">
                                 <span class="job-status">{{ $job->status }}</span>
-
-                                <form action="{{ route('jobs.status', $job) }}" method="POST">
-                                    @csrf
-                                    @method('PATCH')
-                                    <select name="status"
-                                            aria-label="Change status for {{ $job->job_number }}"
-                                            onchange="this.form.submit()"
-                                            class="rounded-lg border p-2 text-xs">
-                                        @foreach(['Pending', 'Dispatched', 'In Progress', 'Completed', 'Cancelled'] as $state)
-                                            <option value="{{ $state }}" @selected($job->status === $state)>{{ $state }}</option>
-                                        @endforeach
-                                    </select>
-                                </form>
                             </div>
                         </div>
                     </div>
@@ -431,12 +385,14 @@
                             <option value="">Assign later</option>
                             @foreach($technicians as $tech)
                                 @php($busy = $busyJobsByTechnician->has($tech->id))
+                                @php($unavailable = ($tech->availability_status ?? 'available') === 'unavailable')
                                 <option value="{{ $tech->id }}"
                                         data-service-types="{{ json_encode($tech->service_types ?? []) }}"
                                         data-busy="{{ $busy ? 'true' : 'false' }}"
-                                        @disabled($busy)
+                                        data-unavailable="{{ $unavailable ? 'true' : 'false' }}"
+                                        @disabled($busy || $unavailable)
                                         @selected(old('technician_id') == $tech->id)>
-                                    {{ $tech->name }}{{ $busy ? ' — Busy (doing another job)' : '' }}
+                                    {{ $tech->name }}{{ $busy ? ' — Busy (doing another job)' : ($unavailable ? ' — Unavailable' : '') }}
                                 </option>
                             @endforeach
                         </select>
@@ -531,7 +487,8 @@
                     if (!option.value) return;
                     const serviceTypes = JSON.parse(option.dataset.serviceTypes || '[]');
                     option.hidden = !serviceTypes.includes(editorServiceType.value);
-                    option.disabled = option.dataset.busy === 'true' && option.value !== String(currentTechnicianId);
+                    option.disabled = (option.dataset.busy === 'true' || option.dataset.unavailable === 'true')
+                        && option.value !== String(currentTechnicianId);
                 });
                 const selectedOption = editorTechnician.options[editorTechnician.selectedIndex];
                 if (selectedOption && selectedOption.hidden) editorTechnician.value = '';
@@ -540,7 +497,7 @@
             function openEditorForNew(customerId = '') {
                 if (!editorModal || !editorForm) return;
 
-                editorForm.action = '{{ url('/admin/jobs') }}';
+                editorForm.action = @json(url('/admin/jobs'));
                 editorMethod.value = 'POST';
                 editorTitle.textContent = 'Book your service';
                 editorSubmit.textContent = 'Create service job';
@@ -550,14 +507,14 @@
 
                 editorCustomer.value = customerId || '';
                 fillEditorPhone();
-                editorServiceType.value = '{{ old('service_type', 'Repair & Diagnostics') }}';
-                editorTechnician.value = '{{ old('technician_id', '') }}';
+                editorServiceType.value = @json(old('service_type', 'Repair & Diagnostics'));
+                editorTechnician.value = @json(old('technician_id', ''));
                 setTechnicianAvailability();
-                editorScheduledDate.value = '{{ old('scheduled_date', '') }}';
-                editorTimeSlot.value = '{{ old('time_slot', '') }}';
-                editorPriority.value = '{{ old('priority', 'Normal') }}';
-                editorCost.value = '{{ old('labor_cost', 0) }}';
-                editorNotes.value = '{{ old('notes', '') }}';
+                editorScheduledDate.value = @json(old('scheduled_date', ''));
+                editorTimeSlot.value = @json(old('time_slot', ''));
+                editorPriority.value = @json(old('priority', 'Normal'));
+                editorCost.value = @json(old('labor_cost', 0));
+                editorNotes.value = @json(old('notes', ''));
                 editorModal.classList.add('open');
                 document.body.style.overflow = 'hidden';
             }
@@ -570,9 +527,9 @@
                 const technicianId = jobRow.dataset.technicianId || '';
                 const scheduledDate = jobRow.dataset.scheduledDate || '';
                 const timeSlot = jobRow.dataset.timeSlot || '';
-                const serviceType = jobRow.dataset.serviceType || '{{ old('service_type', 'Repair & Diagnostics') }}';
+                const serviceType = jobRow.dataset.serviceType || @json(old('service_type', 'Repair & Diagnostics'));
 
-                editorForm.action = '{{ url('/admin/jobs') }}' + '/' + id;
+                editorForm.action = @json(url('/admin/jobs')) + '/' + id;
                 editorMethod.value = 'PATCH';
                 editorTitle.textContent = 'Edit service job';
                 editorSubmit.textContent = 'Save changes';
@@ -581,12 +538,12 @@
                 editorDelete.onclick = function () {
                     const deleteForm = document.createElement('form');
                     deleteForm.method = 'POST';
-                    deleteForm.action = '{{ url('/admin/jobs') }}' + '/' + id;
+                    deleteForm.action = @json(url('/admin/jobs')) + '/' + id;
 
                     const csrfInput = document.createElement('input');
                     csrfInput.type = 'hidden';
                     csrfInput.name = '_token';
-                    csrfInput.value = '{{ csrf_token() }}';
+                    csrfInput.value = @json(csrf_token());
 
                     const methodInput = document.createElement('input');
                     methodInput.type = 'hidden';
@@ -654,7 +611,7 @@
             }
 
             fillEditorPhone();
-            setTechnicianAvailability('{{ old('technician_id', '') }}');
+            setTechnicianAvailability(@json(old('technician_id', '')));
         })();
     </script>
 

@@ -69,7 +69,7 @@ class CustomerManagementTest extends TestCase
         $this->post('/login', [
             'email' => 'first@example.com',
             'password' => $password,
-        ])->assertRedirect(route('home'));
+        ])->assertRedirect(route('customer.dashboard'));
     }
 
     public function test_admin_must_provide_a_password_when_creating_a_customer(): void
@@ -195,10 +195,14 @@ class CustomerManagementTest extends TestCase
         $this->assertDatabaseMissing('customers', ['id' => $customer->id]);
     }
 
-    public function test_customer_with_service_jobs_cannot_be_deleted(): void
+    public function test_admin_can_delete_a_customer_and_their_service_jobs(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $customer = Customer::create($this->customerDetails());
+        $customerAccount = User::factory()->create([
+            'role' => 'customer',
+            'email' => $customer->email,
+        ]);
         $job = ServiceJob::create([
             'job_number' => 'TEST-CUSTOMER-JOB',
             'customer_id' => $customer->id,
@@ -212,10 +216,12 @@ class CustomerManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->delete('/admin/customers/'.$customer->id)
-            ->assertSessionHasErrors('customer');
+            ->assertRedirect(route('customers.index'))
+            ->assertSessionHas('success', 'Customer deleted.');
 
-        $this->assertDatabaseHas('customers', ['id' => $customer->id]);
-        $this->assertDatabaseHas('service_jobs', ['id' => $job->id, 'customer_id' => $customer->id]);
+        $this->assertDatabaseMissing('customers', ['id' => $customer->id]);
+        $this->assertDatabaseMissing('service_jobs', ['id' => $job->id]);
+        $this->assertDatabaseMissing('users', ['id' => $customerAccount->id]);
     }
 
     private function customerDetails(): array

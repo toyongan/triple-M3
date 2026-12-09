@@ -6,6 +6,8 @@
         .customer-modal-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: #f1f5f9; color: #1e293b; font-size: 18px; line-height: 1; cursor: pointer; }
         .customer-account-notice { border: 1px solid #a7f3d0; border-radius: 12px; background: #ecfdf5; padding: 16px; color: #065f46; }
         .customer-account-notice * { color: #065f46 !important; }
+        .customer-delete-notice,
+        .customer-delete-notice * { color: #fff !important; }
     </style>
 
     <div class="space-y-6">
@@ -166,8 +168,8 @@
                     @error('type')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
                 </div>
 
-                <p id="customerDeleteNotice" class="hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                    This customer has service jobs and cannot be deleted, so their job history is preserved.
+                <p id="customerDeleteNotice" class="customer-delete-notice hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                    Deleting this customer also permanently deletes their service jobs, parts, invoices, and payment records.
                 </p>
 
                 <div class="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-between">
@@ -251,9 +253,6 @@
                 editorType.value = row ? row.dataset.customerType : 'Residential';
                 deleteButton.classList.toggle('hidden', !row);
                 const hasJobs = row && row.dataset.customerHasJobs === 'true';
-                deleteButton.disabled = Boolean(hasJobs);
-                deleteButton.classList.toggle('cursor-not-allowed', Boolean(hasJobs));
-                deleteButton.classList.toggle('opacity-50', Boolean(hasJobs));
                 deleteNotice.classList.toggle('hidden', !hasJobs);
                 deleteForm.action = row ? '{{ url('/admin/customers') }}/' + row.dataset.customerId : '';
                 if (detailsModal) detailsModal.classList.remove('open');

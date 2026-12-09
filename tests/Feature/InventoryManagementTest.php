@@ -43,12 +43,35 @@ class InventoryManagementTest extends TestCase
             'id' => $item->id,
             'sku' => 'SKU-'.str_pad((string) $item->id, 6, '0', STR_PAD_LEFT),
             'name' => 'Updated air filter',
-            'stock' => 12,
+            'stock' => 32,
         ]);
 
         $this->delete('/admin/inventory/'.$item->id)
             ->assertRedirect(route('inventory.index'));
         $this->assertDatabaseMissing('inventory_items', ['id' => $item->id]);
+    }
+
+    public function test_admin_can_only_add_stock_when_editing_inventory_items(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $item = InventoryItem::create($this->itemDetails());
+
+        $this->actingAs($admin)
+            ->patch(route('inventory.update', $item), [
+                ...$this->itemDetails(),
+                'stock' => 5,
+            ])
+            ->assertRedirect(route('inventory.index'));
+
+        $this->assertDatabaseHas('inventory_items', ['id' => $item->id, 'stock' => 25]);
+
+        $this->patch(route('inventory.update', $item), [
+            ...$this->itemDetails(),
+            'stock' => -1,
+        ])
+            ->assertSessionHasErrors('stock');
+
+        $this->assertDatabaseHas('inventory_items', ['id' => $item->id, 'stock' => 25]);
     }
 
     public function test_inventory_search_matches_item_name_sku_and_category(): void

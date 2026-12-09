@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\ServiceJob;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -23,8 +24,8 @@ class CustomerPortalController extends Controller
 
     public function home()
     {
-        if (auth()->check()) {
-            $customer = Customer::where('email', auth()->user()->email)->first();
+        if (Auth::check()) {
+            $customer = Customer::where('email', Auth::user()->email)->first();
             $appointments = $customer
                 ? $customer->jobs()->latest('scheduled_at')->get()
                 : collect();
@@ -68,7 +69,7 @@ class CustomerPortalController extends Controller
             ->map(fn ($dateTime) => Carbon::parse($dateTime)->format('H:i'))
             ->unique();
 
-        if ($bookedSlots->count() >= count(ServiceJob::TIME_SLOTS)) {
+        if ($bookedSlots->count() >= \count(ServiceJob::TIME_SLOTS)) {
             throw ValidationException::withMessages([
                 'scheduled_date' => 'This day is fully booked. Please choose another available date.',
             ]);

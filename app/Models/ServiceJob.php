@@ -4,6 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property int $id
+ * @property int $customer_id
+ */
 class ServiceJob extends Model
 {
     public const ACTIVE_ASSIGNMENT_STATUSES = ['Pending', 'Dispatched', 'In Progress'];
@@ -26,10 +30,10 @@ class ServiceJob extends Model
         $prefix = 'TM3-'.now()->format('ymd').'-';
         $highestSequence = static::where('job_number', 'like', $prefix.'%')
             ->pluck('job_number')
-            ->map(fn (string $jobNumber) => (int) substr($jobNumber, strlen($prefix)))
+            ->map(fn (string $jobNumber) => (int) \substr($jobNumber, \strlen($prefix)))
             ->max() ?? 0;
 
-        return $prefix.str_pad((string) ($highestSequence + 1), 3, '0', STR_PAD_LEFT);
+        return $prefix.\str_pad((string) ($highestSequence + 1), 3, '0', STR_PAD_LEFT);
     }
 
     public function customer()

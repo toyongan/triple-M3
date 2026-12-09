@@ -26,6 +26,19 @@ php artisan migrate
 You can view the saved data in the `triple_m3` database using phpMyAdmin at
 `http://localhost/phpmyadmin` or another MySQL client.
 
+## Technician workflow
+
+Management users can add technicians from the Service Jobs page by setting the
+technician's email and login password, then assign technicians to service jobs.
+Technicians can sign in at `/technician/login` and are sent to their
+assigned-jobs dashboard. Technician accounts are created by management, not
+through public registration. From an active job, a technician can select
+inventory items and quantities used; those quantities are deducted from stock
+when the technician marks the job complete. The app also creates the job
+invoice and technician commission. Technicians can set their availability to
+Available or Unavailable. Unavailable technicians cannot be selected for new
+job assignments.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

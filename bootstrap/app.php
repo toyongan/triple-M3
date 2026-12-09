@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'management' => \App\Http\Middleware\EnsureManagementAccess::class,
+            'technician' => \App\Http\Middleware\EnsureTechnicianAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

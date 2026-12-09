@@ -1,10 +1,12 @@
 <?php
 namespace App\Http\Controllers;
 use App\Models\{Commission,Customer,InventoryItem,Invoice,Payment,ServiceJob,User};
+use App\Actions\CompleteServiceJob;
 use App\Support\JobFilters;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -99,13 +101,14 @@ class OperationsController extends Controller {
 
     public function deleteCustomer(Customer $customer)
     {
-        if ($customer->jobs()->exists()) {
-            return back()->withErrors([
-                'customer' => 'This customer cannot be deleted because service jobs are linked to their account.',
-            ]);
-        }
+        DB::transaction(function () use ($customer): void {
+            $loginUser = $customer->email
+                ? User::where('email', $customer->email)->where('role', 'customer')->first()
+                : null;
 
-        $customer->delete();
+            $customer->delete();
+            $loginUser?->delete();
+        });
 
         return redirect()->route('customers.index')->with('success', 'Customer deleted.');
     }
@@ -146,6 +149,17 @@ class OperationsController extends Controller {
         }
         return view('jobs.index',['jobs'=>$jobsQuery->paginate(12)->withQueryString(),'customers'=>Customer::orderBy('name')->get(),'technicians'=>$technicians,'serviceTypes'=>$this->serviceTypes,'techniciansByService'=>$techniciansByService,'busyJobsByTechnician'=>$busyJobsByTechnician]);
     }
+    public function technicians()
+    {
+        return view('technicians.index', [
+            'technicians' => User::where('role', 'technician')->orderBy('name')->get(),
+            'serviceTypes' => $this->serviceTypes,
+            'busyJobsByTechnician' => ServiceJob::whereNotNull('technician_id')
+                ->whereIn('status', ServiceJob::ACTIVE_ASSIGNMENT_STATUSES)
+                ->get(['id', 'technician_id', 'job_number', 'status'])
+                ->groupBy('technician_id'),
+        ]);
+    }
     public function storeJob(Request $r){
         $d=$r->validate([
             'customer_id'=>'required|exists:customers,id',
@@ -159,6 +173,9 @@ class OperationsController extends Controller {
         $d['duration_minutes'] = ServiceJob::SLOT_DURATION_MINUTES;
         if (!empty($d['technician_id']) && !$this->technicianSupportsService((int) $d['technician_id'], $d['service_type'])) {
             return back()->withErrors(['technician_id'=>'Choose a technician qualified for the selected service type.'])->withInput();
+        }
+        if (!empty($d['technician_id']) && !$this->technicianIsAvailable((int) $d['technician_id'])) {
+            return back()->withErrors(['technician_id'=>'This technician is unavailable for new assignments.'])->withInput();
         }
         if (!empty($d['technician_id']) && $this->technicianHasActiveJob((int) $d['technician_id'])) {
             return back()->withErrors(['technician_id'=>'This technician is busy doing another job. Choose an available technician or assign later.'])->withInput();
@@ -180,6 +197,9 @@ class OperationsController extends Controller {
         $d['duration_minutes'] = ServiceJob::SLOT_DURATION_MINUTES;
         if (!empty($d['technician_id']) && !$this->technicianSupportsService((int) $d['technician_id'], $d['service_type'])) {
             return back()->withErrors(['technician_id'=>'Choose a technician qualified for the selected service type.'])->withInput();
+        }
+        if (!empty($d['technician_id']) && (int) $d['technician_id'] !== $job->technician_id && !$this->technicianIsAvailable((int) $d['technician_id'])) {
+            return back()->withErrors(['technician_id'=>'This technician is unavailable for new assignments.'])->withInput();
         }
         if (!empty($d['technician_id']) && $this->technicianHasActiveJob((int) $d['technician_id'], $job->id)) {
             return back()->withErrors(['technician_id'=>'This technician is busy doing another job. Choose an available technician or assign later.'])->withInput();
@@ -209,6 +229,7 @@ class OperationsController extends Controller {
             'name'=>'required|string|max:255',
             'email'=>'required|email|unique:users,email',
             'phone'=>'nullable|string|max:50',
+            'password'=>'required|string|min:8|max:255|confirmed',
             'service_types'=>'required|array|min:1',
             'service_types.*'=>'in:'.implode(',', $this->serviceTypes),
         ]);
@@ -219,8 +240,8 @@ class OperationsController extends Controller {
             'name'=>$d['name'],
             'email'=>$d['email'],
             'phone'=>$d['phone'] ?? null,
+            'password'=>$d['password'],
             'role'=>'technician',
-            'password'=>bcrypt('TM3tech!'.random_int(1000, 9999)),
             'service_types'=>$serviceTypes,
         ]);
 
@@ -236,7 +257,18 @@ class OperationsController extends Controller {
 
         return back()->with('success','Technician deleted.');
     }
-    public function updateJobStatus(Request $r, ServiceJob $job){$d=$r->validate(['status'=>'required|in:Pending,Dispatched,In Progress,Completed,Cancelled']);$job->update($d); if($d['status']==='Completed') $this->createBilling($job); return back()->with('success','Job status updated.');}
+    public function updateJobStatus(Request $r, ServiceJob $job, CompleteServiceJob $completeServiceJob)
+    {
+        $data = $r->validate(['status' => 'required|in:Pending,Dispatched,In Progress,Completed,Cancelled']);
+
+        if ($data['status'] === 'Completed') {
+            $completeServiceJob->complete($job);
+        } else {
+            $job->update($data);
+        }
+
+        return back()->with('success', 'Job status updated.');
+    }
     private function technicianHasActiveJob(int $technicianId, ?int $exceptJobId = null): bool
     {
         return ServiceJob::where('technician_id', $technicianId)
@@ -249,6 +281,17 @@ class OperationsController extends Controller {
         $technician = User::where('role', 'technician')->find($technicianId);
 
         return $technician !== null && $technician->hasServiceType($serviceType);
+    }
+    private function technicianIsAvailable(int $technicianId): bool
+    {
+        if (!Schema::hasColumn('users', 'availability_status')) {
+            return true;
+        }
+
+        return User::where('role', 'technician')
+            ->whereKey($technicianId)
+            ->where('availability_status', 'available')
+            ->exists();
     }
     public function inventory(Request $request)
     {
@@ -291,7 +334,7 @@ class OperationsController extends Controller {
             ]);
 
             $item->update([
-                'sku' => 'SKU-'.str_pad((string) $item->id, 6, '0', STR_PAD_LEFT),
+                'sku' => 'SKU-'.\str_pad((string) $item->id, 6, '0', STR_PAD_LEFT),
             ]);
         });
 
@@ -300,9 +343,17 @@ class OperationsController extends Controller {
 
     public function updateInventory(Request $request, InventoryItem $item)
     {
-        $item->update($this->validatedInventoryData($request));
+        $data = $this->validatedInventoryData($request);
+        $quantityToAdd = $data['stock'];
+        unset($data['stock']);
 
-        return redirect()->route('inventory.index')->with('success', 'Inventory item updated.');
+        DB::transaction(function () use ($item, $data, $quantityToAdd): void {
+            $lockedItem = InventoryItem::query()->lockForUpdate()->findOrFail($item->id);
+            $lockedItem->update($data);
+            $lockedItem->increment('stock', $quantityToAdd);
+        });
+
+        return redirect()->route('inventory.index')->with('success', $quantityToAdd > 0 ? 'Inventory item updated and stock added.' : 'Inventory item updated.');
     }
 
     public function deleteInventory(InventoryItem $item)
@@ -542,5 +593,4 @@ class OperationsController extends Controller {
             'noShowStatusTracked' => false,
         ]);
     }
-    private function createBilling(ServiceJob $job):void { if($job->invoice) return; $parts=$job->parts()->sum(DB::raw('quantity * unit_price'));$sub=(float)$job->labor_cost+(float)$parts;$tax=$sub*.12; $invoice=Invoice::create(['invoice_number'=>'INV-'.now()->format('ymd').'-'.str_pad((string)(Invoice::count()+1),3,'0',STR_PAD_LEFT),'service_job_id'=>$job->id,'subtotal'=>$sub,'tax'=>$tax,'total'=>$sub+$tax]); if($job->technician_id) Commission::firstOrCreate(['service_job_id'=>$job->id],['technician_id'=>$job->technician_id,'rate'=>10,'amount'=>$sub*.10]); }
 }
